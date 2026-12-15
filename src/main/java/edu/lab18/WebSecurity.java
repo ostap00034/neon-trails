@@ -33,7 +33,6 @@ class WebSecurity {
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(routes -> routes
                 .requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login").permitAll()
-                .requestMatchers(HttpMethod.GET, "/leaderboard", "/users/*/stats").permitAll()
                 .requestMatchers("/error").permitAll()
                 .anyRequest().authenticated())
             .exceptionHandling(errors -> errors.authenticationEntryPoint(
@@ -44,6 +43,18 @@ class WebSecurity {
 
     private static class TokenFilter extends OncePerRequestFilter {
         private final Accounts accounts;
+        private final java.util.Map<String, Integer> attempts = new java.util.HashMap<>();
+        private long window = System.nanoTime();
+
+        private synchronized boolean allow(String ip) {
+            long now = System.nanoTime();
+            if (now - window >= 60_000_000_000L) {
+                attempts.clear();
+                window = now;
+            }
+            if (attempts.size() >= 4096 && !attempts.containsKey(ip)) return false;
+            return attempts.merge(ip, 1, Integer::sum) <= 120;
+        }
 
         TokenFilter(Accounts accounts) {
             this.accounts = accounts;
@@ -52,6 +63,11 @@ class WebSecurity {
         @Override
         protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                         FilterChain chain) throws ServletException, IOException {
+            if ("POST".equals(request.getMethod()) && !allow(request.getRemoteAddr())) {
+                response.setHeader("Retry-After", "60");
+                response.sendError(429);
+                return;
+            }
             String header = request.getHeader("Authorization");
             if (header != null && header.startsWith("Bearer ")) {
                 Accounts.User user = accounts.user(header.substring(7));

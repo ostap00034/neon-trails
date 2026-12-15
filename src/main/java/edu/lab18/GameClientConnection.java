@@ -42,8 +42,9 @@ final class GameClientConnection implements AutoCloseable {
         try {
             socket.connect(new InetSocketAddress(host, port), 2500);
             socket.setTcpNoDelay(true);
-            writer = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
-            var input = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+            var stream = Transport.secure(socket, host, port);
+            writer = new BufferedWriter(new OutputStreamWriter(stream.getOutputStream(), StandardCharsets.UTF_8));
+            var input = new BufferedReader(new InputStreamReader(stream.getInputStream(), StandardCharsets.UTF_8));
             write(new Command("auth", token, null));
             String frame;
             while ((frame = input.readLine()) != null) {

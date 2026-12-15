@@ -30,8 +30,8 @@ final class GameHttpClient {
         return json.readValue(send("/users/me", token, null), Ratings.Stats.class);
     }
 
-    List<Ratings.Stats> leaderboard() throws Exception {
-        return json.readValue(send("/leaderboard", null, null), new TypeReference<>() {});
+    List<Ratings.Stats> leaderboard(String token) throws Exception {
+        return json.readValue(send("/leaderboard", token, null), new TypeReference<>() {});
     }
 
     List<Ratings.MatchView> history(String token) throws Exception {
@@ -52,6 +52,7 @@ final class GameHttpClient {
         var response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() >= 400) {
             throw new IOException(switch (response.statusCode()) {
+                case 429 -> "Лимит запросов. Повторите через минуту";
                 case 400 -> "Проверьте имя и пароль";
                 case 401 -> "Неверные данные или сеанс истёк";
                 case 404 -> "Запись не найдена";

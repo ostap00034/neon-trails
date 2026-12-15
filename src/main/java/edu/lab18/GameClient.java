@@ -75,7 +75,7 @@ public class GameClient {
             var args=getParameters().getRaw();
             host=args.isEmpty()?"127.0.0.1":args.get(0);
             port=7118;
-            api=new GameHttpClient("http://"+host+":8118");
+            api=new GameHttpClient(Transport.api(host));
             root.setPadding(new Insets(22,28,18,28));
             var sound=new ToggleButton("Звук");
             sound.setSelected(true);
@@ -230,7 +230,8 @@ public class GameClient {
         }
         void leaders(){
             var rows=list("Рейтинг пилотов");
-            request(api::leaderboard,stats->{
+            String token=login.token();
+            request(()->api.leaderboard(token),stats->{
                 int rank=1;
                 for(var s:stats)rows.getChildren().add(row(label("#"+rank++,"accent"),label(s.name(),"body"),spacer(),
                     label(s.wins()+" побед   /   "+s.draws()+" ничьих   /   "+s.losses()+" поражений","hint"),label(s.points()+" очк.","accent")));

@@ -1,5 +1,8 @@
 package edu.lab18;
 
+import io.netty.handler.ssl.SslContext;
+import io.netty.handler.ssl.SslContextBuilder;
+import org.springframework.core.io.ResourceLoader;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 import io.netty.bootstrap.ServerBootstrap;
@@ -23,13 +26,27 @@ class NettyGameServer implements SmartLifecycle {
     private final int port;
     private final GameSessions sessions;
 
+    private final SslContext tls;
     private EventLoopGroup acceptors;
     private EventLoopGroup network;
     private EventLoopGroup gameLoop;
     private Channel server;
 
     NettyGameServer(@Value("${game.tcp.host}") String host,
-                    @Value("${game.tcp.port}") int port, GameSessions sessions) {
+                    @Value("${game.tcp.port}") int port, GameSessions sessions,
+                    @Value("${server.address}") String address,
+                    @Value("${server.ssl.enabled:false}") boolean encrypted,
+                    @Value("${server.ssl.certificate:}") String cert,
+                    @Value("${server.ssl.certificate-private-key:}") String key,
+                    ResourceLoader resources) throws java.io.IOException {
+        if (!encrypted && (!Transport.local(host) || !Transport.local(address)))
+            throw new IllegalArgumentException("Remote listeners require TLS. Use the online profile.");
+        if (encrypted) {
+            try (var chain = resources.getResource(cert).getInputStream();
+                 var secret = resources.getResource(key).getInputStream()) {
+                tls = SslContextBuilder.forServer(chain, secret).protocols("TLSv1.3", "TLSv1.2").build();
+            }
+        } else tls = null;
         this.host = host;
         this.port = port;
         this.sessions = sessions;
@@ -49,6 +66,7 @@ class NettyGameServer implements SmartLifecycle {
                 .childHandler(new ChannelInitializer<SocketChannel>() {
                     @Override
                     protected void initChannel(SocketChannel channel) {
+                        if (tls != null) channel.pipeline().addLast(tls.newHandler(channel.alloc()));
                         channel.pipeline()
                             .addLast(new LineBasedFrameDecoder(2048), new StringDecoder(StandardCharsets.UTF_8),
                                 new StringEncoder(StandardCharsets.UTF_8))
@@ -86,6 +104,8 @@ class NettyGameServer implements SmartLifecycle {
 
     private static final class Commands extends SimpleChannelInboundHandler<String> {
         private final GameSessions sessions;
+        private long window = System.nanoTime();
+        private int frames;
 
         Commands(GameSessions sessions) {
             this.sessions = sessions;
@@ -100,6 +120,9 @@ class NettyGameServer implements SmartLifecycle {
 
         @Override
         protected void channelRead0(ChannelHandlerContext context, String frame) {
+            long now = System.nanoTime();
+            if (now - window >= 1_000_000_000L) { window = now; frames = 0; }
+            if (++frames > 90) { context.close(); return; }
             sessions.onMessage(context.channel(), frame);
         }
 

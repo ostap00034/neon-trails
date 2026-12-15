@@ -9,3 +9,7 @@ logs/
 .env.*
 *.log
 *.mv.db
+*.pem
+*.key
+*.p12
+*.jks
