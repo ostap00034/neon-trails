@@ -33,7 +33,7 @@ class WebSecurity {
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(routes -> routes
                 .requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login").permitAll()
-                .requestMatchers("/error").permitAll()
+                .requestMatchers("/error", "/admin", "/admin/", "/admin/stats").permitAll()
                 .anyRequest().authenticated())
             .exceptionHandling(errors -> errors.authenticationEntryPoint(
                 (request, response, error) -> response.sendError(HttpServletResponse.SC_UNAUTHORIZED)))

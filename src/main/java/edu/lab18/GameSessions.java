@@ -120,7 +120,11 @@ class GameSessions {
         }
     }
 
+    record Activity(int online, int rooms) {}
+    volatile Activity activity = new Activity(0,0);
     void tick(){
+        if(activity.online()!=online.size() || activity.rooms()!=rooms.size())
+            activity = new Activity(online.size(),rooms.size());
         for(var it=rooms.iterator();it.hasNext();){
             Room r=it.next();
             try{if(update(r))it.remove();}

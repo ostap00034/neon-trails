@@ -1,0 +1,42 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Neon Trails · Управление</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1120px;padding:5vw 24px;color:#eff4ff;font:16px system-ui;background:radial-gradient(ellipse at top left,#192445,transparent 65%),#080b16;min-height:100vh}
+header,article{display:flex;align-items:center;justify-content:space-between;gap:12px}
+b,strong{color:#58f6d2}header{font-weight:900;letter-spacing:2px}h1{font-size:clamp(28px,5vw,52px);letter-spacing:-.04em}
+form,section,div{background:#121829;border:1px solid #29334d;border-radius:20px;padding:24px}
+form{margin:12vh auto;max-width:460px}input,button{padding:14px;border:0;border-radius:10px;font:inherit}
+input{width:100%;margin:12px 0;background:#080b16;color:white;border:1px solid #465575}
+button{background:#58f6d2;color:#051820;font-weight:700;cursor:pointer}form button{width:100%}
+aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}
+strong{display:block;font-size:36px}section{margin-top:20px}p,label,div{color:#acb9d1}
+li{padding:12px 0;border-top:1px solid #29334d;overflow-wrap:anywhere}ul{list-style:none;padding:0}
+</style>
+<header><span>◩ NEON <b>TRAILS</b></span><button hidden id="exitBtn">Выйти</button></header>
+<form><h2>Вход в панель</h2><label>Ключ администратора<input type="password" required autocomplete="current-password"></label><button>Войти</button></form>
+<p role="status"></p>
+<main hidden><article><h1>Обзор сервера</h1><button id="refresh">Обновить</button></article><aside></aside>
+<section><h2>Последние матчи</h2><ul></ul></section><section><h2>Игроки · последние 100</h2><ul></ul></section></main>
+<script>
+const $=s=>document.querySelector(s), form=$('form'), main=$('main'), msg=$('p'), exitBtn=$('#exitBtn')
+function row(tag,text){const el=document.createElement(tag);el.textContent=text;return el}
+function list(el,items){el.replaceChildren(...(items.length?items:['Пока нет записей']).map(t=>row('li',t)))}
+async function load(){
+ msg.textContent='Подключение…'
+ try{
+ const r=await fetch('/admin/stats',{method:'POST',headers:{'X-Admin-Key':$('input').value.trim()},signal:AbortSignal.timeout(15000)})
+ if(!r.ok){msg.textContent=r.status===401?'Неверный ключ':r.status===429?'Повторите через минуту':'Ошибка сервера';return}
+ const d=await r.json()
+ $('aside').replaceChildren(...['Онлайн','Активных матчей','Игроков','Завершено'].map((t,i)=>{
+ const el=row('div',t);el.append(row('strong',[d.online,d.rooms,d.players,d.matches][i]));return el}))
+ const [games,users]=document.querySelectorAll('ul')
+ list(users,d.users.map(([id,n])=>'#'+id+' · '+n))
+ list(games,d.history.map(([time,n,w])=>new Date(time).toLocaleString('ru')+' · '+n+' · '+(w?'Победитель #'+w:'Ничья')))
+ msg.textContent='Сервер работает '+Math.floor(d.uptime/60000)+' мин · Обновлено '+new Date().toLocaleTimeString('ru')
+ form.hidden=true;main.hidden=exitBtn.hidden=false
+ }catch{msg.textContent='Нет ответа от сервера. Проверьте подключение.'}
+}
+form.onsubmit=e=>{e.preventDefault();load()}
+$('#refresh').onclick=load
+exitBtn.onclick=()=>{$('input').value='';location.replace('/admin')}
+</script></html>
