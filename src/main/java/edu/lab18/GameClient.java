@@ -73,7 +73,7 @@ public class GameClient {
 
         public void start(Stage stage){
             var args=getParameters().getRaw();
-            host=args.isEmpty()?"127.0.0.1":args.get(0);
+            host=Transport.clientHost(args.toArray(new String[0]));
             port=7118;
             api=new GameHttpClient(Transport.api(host));
             root.setPadding(new Insets(22,28,18,28));

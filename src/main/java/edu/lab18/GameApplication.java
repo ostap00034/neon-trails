@@ -15,7 +15,7 @@ public class GameApplication {
             var app = new SpringApplication(GameApplication.class);
             app.setHeadless(false);
             try (var server = app.run()) {
-                GameClient.main(new String[0]);
+                GameClient.main(new String[]{"127.0.0.1"});
             }
             return;
         }

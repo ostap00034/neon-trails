@@ -6,6 +6,12 @@ import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
 final class Transport {
+    static final String DEFAULT_HOST = "game.ostap.site";
+
+    static String clientHost(String[] args) {
+        return args.length == 0 ? DEFAULT_HOST : args[0];
+    }
+
     static boolean local(String host) {
         return "127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host) || "::1".equals(host);
     }

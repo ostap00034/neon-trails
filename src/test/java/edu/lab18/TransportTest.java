@@ -15,4 +15,11 @@ class TransportTest {
         for (String value : new String[]{"example.org/path","user@example.org","http://example.org","host:1234"})
             assertThrows(IllegalArgumentException.class,()->Transport.api(value));
     }
+
+    @Test void defaultsToPublicGameServer() {
+        assertEquals("game.ostap.site",Transport.clientHost(new String[0]));
+        assertEquals("https://game.ostap.site:8118",Transport.api(Transport.clientHost(new String[0])));
+        assertEquals("127.0.0.1",Transport.clientHost(new String[]{"127.0.0.1"}));
+        assertFalse(Transport.local(Transport.clientHost(new String[0])));
+    }
 }
