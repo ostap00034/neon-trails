@@ -70,6 +70,10 @@ class GameSessions {
             if(!playing.containsKey(u.id())) send(u.id(),encode(Event.notice("lobby","")));
             return;
         }
+        if ("ping".equals(cmd.type()) && cmd.value()!=null) {
+            send(user.id(),encode(Event.notice("pong",cmd.value().toString())));
+            return;
+        }
         Room room=playing.get(user.id());
         int value=cmd.value()==null?-1:cmd.value();
         if(room!=null){

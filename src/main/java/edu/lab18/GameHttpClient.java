@@ -20,6 +20,16 @@ final class GameHttpClient {
         this.base = URI.create(base);
     }
 
+    java.util.concurrent.CompletableFuture<Long> apiPing() {
+        var request = HttpRequest.newBuilder(base.resolve("/users/me"))
+            .timeout(Duration.ofSeconds(4)).GET().build();
+        long started = System.nanoTime();
+        // An unauthenticated request stops at the security filter, without reading player data.
+        return http.sendAsync(request, HttpResponse.BodyHandlers.discarding())
+            .thenApply(r -> r.statusCode()==401 ? (System.nanoTime()-started)/1_000_000 : -1L)
+            .exceptionally(error -> -1L);
+    }
+
     Accounts.Login authenticate(boolean register, String name, String password) throws Exception {
         String body = send(register ? "/auth/register" : "/auth/login", null,
             new GameApi.Credentials(name, password));

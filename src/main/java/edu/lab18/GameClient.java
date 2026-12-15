@@ -20,6 +20,9 @@ public class GameClient {
     public static class Window extends Application {
         final BorderPane root=new BorderPane();
         final Label status=label("","hint");
+        final Label latency=label("","hint");
+        long nextProbe, apiMs=-1;
+        boolean probing;
         final Label identity=label("","hint");
         GameHttpClient api;
         Accounts.Login login;
@@ -80,7 +83,7 @@ public class GameClient {
             var sound=new ToggleButton("Звук");
             sound.setSelected(true);
             sound.setOnAction(e->{soundOn=sound.isSelected();sound.setText(soundOn?"Звук":"Без звука");});
-            var head=row(label("NEON","logo"),label("TRAILS","brand"),spacer(),identity,sound);
+            var head=row(label("NEON","logo"),label("TRAILS","brand"),spacer(),latency,identity,sound);
             head.setPadding(new Insets(0,0,18,0));
             root.setTop(head);root.setBottom(status);
             BorderPane.setMargin(status,new Insets(15,0,0,0));
@@ -107,12 +110,16 @@ public class GameClient {
             });
             stage.setScene(scene);stage.setTitle("Neon Trails • Lab 18");
             stage.setMinWidth(640);stage.setMinHeight(440);
+            latency.setTooltip(new Tooltip("Пинг — ответ игрового сервера. API — резервный замер по HTTPS.\nПауза — самый большой интервал между кадрами за 5 секунд. Обычно около 50 мс."));
+            var monitor=new Timeline(new KeyFrame(Duration.millis(250), e->showLatency()));
+            monitor.setCycleCount(Animation.INDEFINITE);
+            monitor.play();
             auth();stage.show();
         }
         public void stop(){login=null;if(connection!=null)connection.close();worker.shutdownNow();}
 
         void auth(){
-            playing=false;identity.setText("");login=null;
+            playing=false;identity.setText("");login=null;latency.setText("");
             status.setText("SPRING  /  "+host+":8118     NETTY  /  "+host+":"+port);
             TextField name=new TextField();name.setPromptText("Логин");
             PasswordField pass=new PasswordField();pass.setPromptText("Пароль");
@@ -148,12 +155,56 @@ public class GameClient {
             b.draw(new Event("state","",1,new String(a.board),a.riders,0),0);return b;
         }
 
+        void showLatency(){
+            var link=connection;
+            if(login==null || link==null || nextProbe==Long.MAX_VALUE)return;
+            long now=GameClientConnection.now();
+            long ping=link.stats.ping(now), gap=link.stats.peak(now);
+            if(ping<0 && !probing && now>=nextProbe){
+                probing=true;
+                nextProbe=now+5000;
+                api.apiPing().thenAccept(ms->Platform.runLater(()->{
+                    if(link==connection){apiMs=ms;probing=false;}
+                }));
+            }
+            boolean fallback=ping<0;
+            if(fallback)ping=apiMs;
+            String text=ping<0?"Пинг —":(fallback?"Пинг API ":"Пинг ")+ping+" мс";
+            if(gap>=0)text+="   ·   Пауза "+gap+" мс";
+            String color=gap>=250 || ping>=180?"#ff577d":gap>=130 || ping>=90?"#ffdf54":ping<0?"#9caeca":"#68ff93";
+            latency.setText(text);
+            latency.setStyle("-fx-text-fill: "+color+";");
+        }
+
         void connect(){
             var current=login;
-            connection=new GameClientConnection(host,port,current.token(),api.json,
-                e->Platform.runLater(()->{if(current==login)event(e);}),
+            nextProbe=GameClientConnection.now()+3000;
+            apiMs=-1;
+            probing=false;
+            latency.setText("Пинг —");
+            // Only consecutive state frames may replace one another. Keep control events ordered.
+            var frames=new Consumer<Event>(){
+                java.util.concurrent.atomic.AtomicReference<Event> slot;
+                public void accept(Event e){
+                    if(!"state".equals(e.type())){
+                        slot=null;
+                        Platform.runLater(()->{if(current==login)event(e);});
+                        return;
+                    }
+                    if(slot==null)slot=new java.util.concurrent.atomic.AtomicReference<>();
+                    var pending=slot;
+                    if(pending.getAndSet(e)!=null)return;
+                    Platform.runLater(()->{
+                        var frame=pending.getAndSet(null);
+                        if(current==login)event(frame);
+                    });
+                }
+            };
+            connection=new GameClientConnection(host,port,current.token(),api.json,frames,
                 ()->Platform.runLater(()->{
                     if(login!=current)return;
+                    nextProbe=Long.MAX_VALUE;
+                    latency.setText("Нет связи");
                     status.setText("Связь прервана · пробуем подключиться снова…");
                     var timer=new PauseTransition(Duration.seconds(1));
                     timer.setOnFinished(ev->{if(login==current)connect();});timer.play();
